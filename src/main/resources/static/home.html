@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI旅行规划师 - 主页</title>
+    <!-- 引入Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 引入Element Plus -->
+    <script src="https://unpkg.com/element-plus@2/dist/index.full.js"></script>
+    <link href="https://unpkg.com/element-plus@2/dist/index.css" rel="stylesheet">
+    <!-- 引入Axios -->
+    <script src="https://unpkg.com/axios@1/dist/axios.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f5f7fa;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 600;
+        }
+        .content {
+            padding: 24px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .toolbar {
+            background: white;
+            padding: 16px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .el-button--primary {
+            background: #667eea;
+            border-color: #667eea;
+        }
+        .el-button--primary:hover, .el-button--primary:focus {
+            background: #5a6fe0;
+            border-color: #5a6fe0;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            padding: 20px;
+        }
+        .pagination-container {
+            margin-top: 20px;
+            display: flex;
+            justify-content: flex-end;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #909399;
+        }
+        .empty-state i {
+            font-size: 60px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>AI旅行规划师</h1>
+            <div>
+                <el-button type="default" @click="handleLogout">退出登录</el-button>
+            </div>
+        </div>
+        
+        <div class="content">
+            <div class="toolbar">
+                <h2 style="margin: 0; font-size: 18px; color: #303133;">我的旅行计划</h2>
+                <el-button type="primary" @click="goToAIGenerate">
+                    <i class="el-icon-robot"></i> AI生成旅行计划
+                </el-button>
+            </div>
+            
+            <div class="card">
+                <!-- 旅行需求列表 -->
+                <template v-if="travelList.length > 0">
+                    <el-table :data="travelList" stripe style="width: 100%">
+                        <el-table-column prop="planName" label="计划名称" min-width="180"></el-table-column>
+                        <el-table-column prop="destination" label="目的地" min-width="120"></el-table-column>
+                        <el-table-column prop="days" label="天数" width="80"></el-table-column>
+                        <el-table-column prop="peopleCount" label="人数" width="80"></el-table-column>
+                        <el-table-column prop="budget" label="预算(元)" width="100"></el-table-column>
+                        <el-table-column prop="preferenceDetail" label="偏好详情" min-width="200"></el-table-column>
+                        <el-table-column prop="createTime" label="创建时间" width="160"></el-table-column>
+                        <el-table-column label="操作" width="150" fixed="right">
+                            <template #default="scope">
+                                <el-button size="small" type="primary" @click="viewSchedule(scope.row.id)">查看日程</el-button>
+                            </template>
+                        </el-table-column>
+                    </el-table>
+                    
+                    <!-- 分页组件 -->
+                    <div class="pagination-container">
+                        <el-pagination
+                            v-model:current-page="pageNo"
+                            v-model:page-size="pageSize"
+                            :page-sizes="[10, 20, 50, 100]"
+                            layout="total, sizes, prev, pager, next, jumper"
+                            :total="total"
+                            @size-change="handleSizeChange"
+                            @current-change="handleCurrentChange"
+                        />
+                    </div>
+                </template>
+                
+                <!-- 空状态 -->
+                <div v-else class="empty-state" v-if="!loading">
+                    <i class="el-icon-data-line"></i>
+                    <p>暂无旅行计划，点击上方按钮生成AI旅行计划</p>
+                </div>
+                
+                <!-- 加载状态 -->
+                <div v-if="loading" style="text-align: center; padding: 40px;">
+                    <el-loading-spinner type="el-icon-loading" style="font-size: 36px;"></el-loading-spinner>
+                    <p style="margin-top: 16px; color: #909399;">加载中...</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        const { createApp, ref, reactive, onMounted } = Vue;
+        const { ElMessage } = ElementPlus;
+        
+        createApp({
+            setup() {
+                // 分页相关数据
+                const pageNo = ref(1);
+                const pageSize = ref(10);
+                const total = ref(0);
+                const travelList = ref([]);
+                const loading = ref(false);
+                
+                // 初始化页面时获取数据
+                onMounted(() => {
+                    checkLogin();
+                    fetchTravelList();
+                });
+                
+                // 检查登录状态
+                const checkLogin = () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        window.location.href = '/index.html';
+                    }
+                };
+                
+                // 获取旅行需求列表
+                const fetchTravelList = async () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    
+                    loading.value = true;
+                    try {
+                        const response = await axios.get('/travel-require', {
+                            headers: {
+                                'satoken': token
+                            },
+                            params: {
+                                pageNo: pageNo.value,
+                                pageSize: pageSize.value
+                            }
+                        });
+                        
+                        if (response.data.code === '200') {
+                            travelList.value = response.data.result.list || [];
+                            total.value = response.data.result.total || 0;
+                        } else {
+                            ElMessage.error(response.data.message || '获取旅行计划失败');
+                        }
+                    } catch (error) {
+                        console.error('获取旅行计划失败:', error);
+                        if (error.response?.status === 401) {
+                            ElMessage.error('登录已过期，请重新登录');
+                            localStorage.removeItem('satoken');
+                            window.location.href = '/index.html';
+                        } else {
+                            ElMessage.error('网络错误，请稍后重试');
+                        }
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+                
+                // 分页大小变化
+                const handleSizeChange = (size) => {
+                    pageSize.value = size;
+                    fetchTravelList();
+                };
+                
+                // 页码变化
+                const handleCurrentChange = (current) => {
+                    pageNo.value = current;
+                    fetchTravelList();
+                };
+                
+                // 跳转到AI生成旅行计划页面
+                const goToAIGenerate = () => {
+                    // 检查用户是否已登录
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    
+                    ElMessage.success('正在跳转到AI生成旅行计划页面...');
+                    // 跳转到AI生成旅行计划页面
+                    window.location.href = '/ai_generate.html';
+                };
+                
+                // 查看日程
+                const viewSchedule = (travelId) => {
+                    // 检查用户是否已登录
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    
+                    // 查找对应的travel对象
+                    const travel = travelList.value.find(item => item.id === travelId);
+                    if (travel) {
+                        // 将travel对象存储到localStorage中，以便schedule页面使用
+                        localStorage.setItem('travelPlanInfo', JSON.stringify(travel));
+                    }
+                    
+                    ElMessage.success(`正在跳转到日程详情页面...`);
+                    // 跳转到日程详情页面并传递travelId
+                    window.location.href = `/schedule.html?travelId=${travelId}`;
+                };
+                
+                // 退出登录
+                const handleLogout = () => {
+                    localStorage.removeItem('satoken');
+                    ElMessage.success('退出成功');
+                    window.location.href = '/index.html';
+                };
+                
+                return {
+                    pageNo,
+                    pageSize,
+                    total,
+                    travelList,
+                    loading,
+                    fetchTravelList,
+                    handleSizeChange,
+                    handleCurrentChange,
+                    goToAIGenerate,
+                    viewSchedule,
+                    handleLogout
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

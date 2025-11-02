@@ -1,0 +1,866 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI旅行规划师 - AI生成旅行计划</title>
+    <!-- 引入Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 引入Element Plus -->
+    <script src="https://unpkg.com/element-plus@2/dist/index.full.js"></script>
+    <link href="https://unpkg.com/element-plus@2/dist/index.css" rel="stylesheet">
+    <!-- 引入Axios -->
+    <script src="https://unpkg.com/axios@1/dist/axios.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f5f7fa;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 600;
+        }
+        .content {
+            padding: 24px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            padding: 24px;
+            margin-bottom: 24px;
+        }
+        .card h2 {
+            margin-top: 0;
+            margin-bottom: 20px;
+            font-size: 18px;
+            color: #303133;
+            border-left: 4px solid #667eea;
+            padding-left: 12px;
+        }
+        .voice-recording-section {
+            text-align: center;
+            padding: 32px 0;
+        }
+        .voice-button {
+            width: 120px;
+            height: 120px;
+            border-radius: 50%;
+            font-size: 48px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin: 0 auto 20px;
+            transition: all 0.3s ease;
+        }
+        .voice-button.recording {
+            background-color: #f56c6c !important;
+            border-color: #f56c6c !important;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% {
+                box-shadow: 0 0 0 0 rgba(245, 108, 108, 0.7);
+            }
+            70% {
+                box-shadow: 0 0 0 10px rgba(245, 108, 108, 0);
+            }
+            100% {
+                box-shadow: 0 0 0 0 rgba(245, 108, 108, 0);
+            }
+        }
+        .recording-text {
+            font-size: 18px;
+            color: #f56c6c;
+            font-weight: 500;
+        }
+        .transcript-section {
+            margin-top: 24px;
+            padding: 16px;
+            background-color: #f0f9ff;
+            border: 1px solid #91d5ff;
+            border-radius: 8px;
+        }
+        .transcript-section h3 {
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 16px;
+            color: #1890ff;
+        }
+        .transcript-content {
+            min-height: 60px;
+            padding: 12px;
+            background-color: white;
+            border: 1px solid #d9d9d9;
+            border-radius: 6px;
+            line-height: 1.6;
+        }
+        .el-button--primary {
+            background: #667eea;
+            border-color: #667eea;
+        }
+        .el-button--primary:hover, .el-button--primary:focus {
+            background: #5a6fe0;
+            border-color: #5a6fe0;
+        }
+        .form-item {
+            margin-bottom: 24px;
+        }
+        .form-button-group {
+            margin-top: 32px;
+            display: flex;
+            gap: 16px;
+            justify-content: flex-end;
+        }
+        .loading-overlay {
+            position: fixed;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background-color: rgba(0, 0, 0, 0.5);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            z-index: 9999;
+            color: white;
+        }
+        .loading-spinner {
+            font-size: 48px;
+            margin-bottom: 16px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>AI旅行规划师</h1>
+            <div>
+                <el-button type="default" @click="goBack">返回主页</el-button>
+            </div>
+        </div>
+        
+        <div class="content">
+            <!-- 语音输入区域 -->
+            <div class="card">
+                <h2>语音输入旅行需求</h2>
+                <div class="voice-recording-section">
+                    <el-button 
+                        :class="['voice-button', { recording: isRecording }]" 
+                        type="primary" 
+                        circle 
+                        @click="toggleRecording"
+                        :loading="processing"
+                    >
+                        <i :class="isRecording ? 'el-icon-microphone' : 'el-icon-microphone'">
+                            {{ isRecording ? '⏹️' : '🎤' }}
+                        </i>
+                    </el-button>
+                    <div v-if="isRecording" class="recording-text" @click="toggleRecording" style="cursor: pointer;">
+                        正在录音，请再次点击停止
+                    </div>
+                    <div v-else-if="!isRecording && !processing">
+                        <p style="font-size: 16px; color: #606266;">点击按钮开始语音输入您的旅行需求</p>
+                        <p style="font-size: 14px; color: #909399; margin-top: 8px;">例如：我想去西安玩3天，预算3000元，2个人</p>
+                    </div>
+                </div>
+                
+                <!-- 语音转文字结果 -->
+                <div v-if="transcript" class="transcript-section">
+                    <h3>语音识别结果</h3>
+                    <div class="transcript-content">{{ transcript }}</div>
+                </div>
+            </div>
+            
+            <!-- 文字输入区域 -->
+            <div class="card">
+                <h2>文字输入旅行需求</h2>
+                <el-input
+                    v-model="textInput"
+                    type="textarea"
+                    :rows="4"
+                    placeholder="请输入您的旅行需求，例如：我想去西安玩3天，预算3000元，2个人"
+                    maxlength="200"
+                    show-word-limit
+                    style="margin-bottom: 20px;"
+                ></el-input>
+                <el-button 
+                    type="primary" 
+                    @click="generateFromTextInput"
+                    :loading="processing"
+                >
+                    生成旅行计划
+                </el-button>
+            </div>
+            
+            <!-- 旅行计划表单 -->
+            <div v-if="travelPlan" class="card">
+                <h2>生成的旅行计划</h2>
+                <el-form ref="travelPlanForm" :model="travelPlan" :rules="formRules" label-width="120px">
+                    <el-form-item label="计划名称" prop="planName" class="form-item">
+                        <el-input 
+                            v-model="travelPlan.planName" 
+                            placeholder="请输入计划名称（2-50字符）"
+                            maxlength="50"
+                            show-word-limit
+                        ></el-input>
+                    </el-form-item>
+                    <el-form-item label="目的地" prop="destination" class="form-item">
+                        <el-input 
+                            v-model="travelPlan.destination" 
+                            placeholder="请输入目的地（1-20字符）"
+                            maxlength="20"
+                            show-word-limit
+                        ></el-input>
+                    </el-form-item>
+                    <el-form-item label="天数" prop="days" class="form-item">
+                        <el-input 
+                            v-model.number="travelPlan.days" 
+                            type="number" 
+                            :min="1" 
+                            :max="30"
+                            placeholder="请输入旅行天数（1-30天）"
+                        ></el-input>
+                    </el-form-item>
+                    <el-form-item label="人数" prop="peopleCount" class="form-item">
+                        <el-input 
+                            v-model.number="travelPlan.peopleCount" 
+                            type="number" 
+                            :min="1" 
+                            :max="20"
+                            placeholder="请输入出行人数（1-20人）"
+                        ></el-input>
+                    </el-form-item>
+                    <el-form-item label="预算(元)" prop="budget" class="form-item">
+                        <el-input 
+                            v-model.number="travelPlan.budget" 
+                            type="number" 
+                            :min="0" 
+                            :max="999999"
+                            placeholder="请输入预算金额（0-999999元）"
+                        ></el-input>
+                    </el-form-item>
+                    <el-form-item label="偏好详情" prop="preferenceDetail" class="form-item">
+                        <el-input 
+                            v-model="travelPlan.preferenceDetail" 
+                            type="textarea" 
+                            :rows="4" 
+                            placeholder="请输入偏好详情（选填，最多200字符）"
+                            maxlength="200"
+                            show-word-limit
+                        ></el-input>
+                        <div slot="help" style="color: #909399; font-size: 12px;">
+                            您可以描述您的旅行偏好，如景点类型、餐饮口味、交通方式等
+                        </div>
+                    </el-form-item>
+                    
+                    <div class="form-button-group">
+                        <el-button @click="resetForm">重置</el-button>
+                        <el-button type="primary" @click="saveTravelPlan" :loading="saving">保存旅行计划</el-button>
+                    </div>
+                </el-form>
+            </div>
+        </div>
+        
+        <!-- 加载遮罩层 -->
+        <div v-if="showLoading" class="loading-overlay">
+            <i class="el-icon-loading loading-spinner"></i>
+            <p>{{ loadingText }}</p>
+        </div>
+    </div>
+    
+    <script>
+        const { createApp, ref, reactive, onMounted } = Vue;
+        const { ElMessage } = ElementPlus;
+        
+        createApp({
+            setup() {
+                // 录音相关状态
+                const isRecording = ref(false);
+                const processing = ref(false);
+                const transcript = ref('');
+                const textInput = ref('');
+                
+                // 加载状态
+                const showLoading = ref(false);
+                const loadingText = ref('');
+                const saving = ref(false);
+                
+                // 旅行计划数据
+                const travelPlan = ref(null);
+                
+                // 表单验证规则
+                const formRules = {
+                    planName: [
+                        { required: true, message: '请输入计划名称', trigger: 'blur' },
+                        { min: 2, max: 50, message: '计划名称长度应在 2 到 50 个字符之间', trigger: 'blur' }
+                    ],
+                    destination: [
+                        { required: true, message: '请输入目的地', trigger: 'blur' },
+                        { min: 1, max: 20, message: '目的地长度应在 1 到 20 个字符之间', trigger: 'blur' }
+                    ],
+                    days: [
+                        { required: true, message: '请输入旅行天数', trigger: 'blur' },
+                        { type: 'number', min: 1, message: '天数至少为1天', trigger: 'blur' },
+                        { type: 'number', max: 30, message: '天数不能超过30天', trigger: 'blur' }
+                    ],
+                    peopleCount: [
+                        { required: true, message: '请输入出行人数', trigger: 'blur' },
+                        { type: 'number', min: 1, message: '人数至少为1人', trigger: 'blur' },
+                        { type: 'number', max: 20, message: '人数不能超过20人', trigger: 'blur' }
+                    ],
+                    budget: [
+                        { required: true, message: '请输入预算金额', trigger: 'blur' },
+                        { type: 'number', min: 0, message: '预算不能为负数', trigger: 'blur' },
+                        { type: 'number', max: 999999, message: '预算金额不能超过999999元', trigger: 'blur' }
+                    ],
+                    preferenceDetail: [
+                        { max: 200, message: '偏好详情不能超过200个字符', trigger: 'blur' }
+                    ]
+                };
+                
+                // 表单引用
+                const travelPlanForm = ref(null);
+                
+                // 语音识别相关变量
+                let recognition = null;
+                let recognitionResult = '';
+                
+                // 初始化页面
+                onMounted(() => {
+                    checkLogin();
+                });
+                
+                // 检查登录状态
+                const checkLogin = () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        window.location.href = '/index.html';
+                    }
+                };
+                
+                // 切换录音状态
+                const toggleRecording = async () => {
+                    if (processing.value) return;
+                    
+                    if (isRecording.value) {
+                        // 停止语音识别
+                        stopVoiceRecognition();
+                    } else {
+                        // 开始语音识别
+                        await startVoiceRecognition();
+                    }
+                };
+                
+                // 开始语音识别
+                const startVoiceRecognition = async () => {
+                    try {
+                        // 检查浏览器是否支持Web Speech API
+                        if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+                            ElMessage.error('您的浏览器不支持语音识别功能');
+                            return;
+                        }
+                        
+                        // 创建SpeechRecognition实例
+                        const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+                        recognition = new SpeechRecognition();
+                        
+                        // 配置识别参数
+                        recognition.lang = 'zh-CN'; // 设置为中文识别
+                        recognition.continuous = false; // 不连续识别
+                        recognition.interimResults = true; // 返回中间结果
+                        recognition.maxAlternatives = 1; // 只返回最佳结果
+                        
+                        // 初始化识别结果
+                        recognitionResult = '';
+                        
+                        // 当识别结果更新时
+                        recognition.onresult = (event) => {
+                            let finalTranscript = '';
+                            let interimTranscript = '';
+                            
+                            // 处理所有识别结果
+                            for (let i = event.resultIndex; i < event.results.length; i++) {
+                                const transcript = event.results[i][0].transcript;
+                                if (event.results[i].isFinal) {
+                                    finalTranscript += transcript;
+                                } else {
+                                    interimTranscript += transcript;
+                                }
+                            }
+                            
+                            // 更新识别结果
+                            if (finalTranscript) {
+                                recognitionResult = finalTranscript;
+                                transcript.value = recognitionResult;
+                            }
+                            
+                            console.log('语音识别中间结果:', interimTranscript);
+                            console.log('语音识别最终结果:', finalTranscript);
+                        };
+                        
+                        // 当识别错误时
+                        recognition.onerror = (event) => {
+                            console.error('语音识别错误:', event.error);
+                            
+                            // 处理特定错误
+                            if (event.error === 'not-allowed') {
+                                ElMessage.error('麦克风权限被拒绝，请检查浏览器权限设置');
+                            } else if (event.error === 'audio-capture') {
+                                ElMessage.error('没有找到麦克风设备');
+                            } else {
+                                ElMessage.error(`语音识别错误: ${event.error}`);
+                            }
+                            
+                            // 重置状态
+                            isRecording.value = false;
+                        };
+                        
+                        // 当识别结束时
+                        recognition.onend = async () => {
+                            console.log('语音识别结束');
+                            
+                            if (isRecording.value) {
+                                isRecording.value = false;
+                                processing.value = true;
+                                
+                                try {
+                                    showLoading.value = true;
+                                    loadingText.value = '正在生成旅行计划...';
+                                    
+                                    // 如果有识别结果，使用它生成旅行计划
+                                    if (recognitionResult.trim()) {
+                                        transcript.value = recognitionResult;
+                                        await generateTravelPlan(recognitionResult);
+                                    } else {
+                                        // 如果没有识别结果，使用模拟数据
+                                        ElMessage.warning('未能识别语音，使用推荐数据');
+                                        const mockText = useMockSpeechRecognition();
+                                        transcript.value = mockText;
+                                        await generateTravelPlan(mockText);
+                                    }
+                                } catch (error) {
+                                    console.error('处理语音识别结果失败:', error);
+                                    ElMessage.error('处理语音识别结果失败，请重试');
+                                } finally {
+                                    processing.value = false;
+                                    showLoading.value = false;
+                                }
+                            }
+                        };
+                        
+                        // 开始识别
+                        recognition.start();
+                        isRecording.value = true;
+                        ElMessage.success('开始语音识别，请说话');
+                    } catch (error) {
+                        console.error('启动语音识别失败:', error);
+                        ElMessage.error('启动语音识别失败，请重试');
+                    }
+                };
+                
+                // 停止语音识别
+                const stopVoiceRecognition = () => {
+                    if (recognition) {
+                        // 尝试停止识别，不严格检查状态以增加兼容性
+                        try {
+                            recognition.stop();
+                            console.log('语音识别已请求停止');
+                            // 状态更新会在onend回调中处理
+                        } catch (error) {
+                            console.error('停止语音识别时出错:', error);
+                            // 手动重置状态作为备用方案
+                            isRecording.value = false;
+                        }
+                    }
+                };
+                
+                // 由于现在直接使用Web Speech API进行实时识别，不再需要单独的convertSpeechToText函数
+                
+                // 使用模拟的语音识别结果作为备选方案
+                const useMockSpeechRecognition = () => {
+                    console.log('使用模拟语音识别结果');
+                    const mockTexts = [
+                        '我想去西安玩3天，预算3000元，2个人',
+                        '计划去上海旅游5天，预算5000元，一家3口',
+                        '想和朋友去北京玩4天，预算4000元，两个人',
+                        '计划去成都玩2天，预算2000元，自己一个人',
+                        '想去三亚度假7天，预算8000元，和家人一起',
+                        '想和女朋友去杭州玩3天，预算3500元',
+                        '计划去重庆玩4天，预算4500元，3个人'
+                    ];
+                    
+                    const randomIndex = Math.floor(Math.random() * mockTexts.length);
+                    return mockTexts[randomIndex];
+                };
+                
+                // 调用AI生成旅行计划接口
+                const generateTravelPlan = async (speechText) => {
+                    // 验证参数
+                    if (!speechText || typeof speechText !== 'string' || speechText.trim() === '') {
+                        ElMessage.error('无效的语音文本内容');
+                        showLoading.value = false;
+                        return;
+                    }
+                    
+                    // 获取并验证token
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        showLoading.value = false;
+                        window.location.href = '/index.html';
+                        return;
+                    }
+                    
+                    try {
+                        showLoading.value = true;
+                        loadingText.value = '正在生成旅行计划...';
+                        
+                        console.log('调用/travel-require/ai接口，语音文本:', speechText);
+                        
+                        // 设置请求超时和重试逻辑
+                        const maxRetries = 2;
+                        let retries = 0;
+                        let response;
+                        
+                        while (retries <= maxRetries) {
+                            try {
+                                response = await axios.post('/travel-require/ai', {
+                                    speech: speechText.trim()
+                                }, {
+                                    headers: {
+                                        'satoken': token,
+                                        'Content-Type': 'application/json'
+                                    },
+                                    timeout: 30000 // 30秒超时
+                                });
+                                break; // 成功则跳出重试循环
+                            } catch (retryError) {
+                                retries++;
+                                if (retries > maxRetries || retryError.response?.status === 401) {
+                                    throw retryError; // 超过重试次数或认证失败则抛出错误
+                                }
+                                console.warn(`请求失败，正在进行第${retries}次重试...`);
+                                // 等待一段时间后重试
+                                await new Promise(resolve => setTimeout(resolve, 1000 * retries));
+                            }
+                        }
+                        
+                        // 检查响应状态和数据格式
+                        if (!response || !response.data) {
+                            throw new Error('无效的响应数据');
+                        }
+                        
+                        console.log('AI生成旅行计划接口响应:', response.data);
+                        
+                        if (response.data.code === '200' && response.data.result) {
+                            // 验证返回的数据包含必要字段
+                            const requiredFields = ['budget', 'days', 'destination', 'peopleCount', 'planName'];
+                            const hasAllFields = requiredFields.every(field => 
+                                response.data.result.hasOwnProperty(field)
+                            );
+                            
+                            if (hasAllFields) {
+                                travelPlan.value = { ...response.data.result };
+                                ElMessage.success('旅行计划生成成功');
+                            } else {
+                                console.warn('返回的数据缺少必要字段，使用模拟数据');
+                                ElMessage.warning('生成的旅行计划数据不完整，已填充默认值');
+                                // 合并返回的数据和模拟数据，确保所有必要字段都有值
+                                travelPlan.value = { ...useMockTravelPlan(), ...response.data.result };
+                            }
+                        } else {
+                            const errorMessage = response.data.message || '生成旅行计划失败';
+                            console.warn('API返回错误:', errorMessage);
+                            ElMessage.warning(`${errorMessage}，使用推荐数据`);
+                            // 使用模拟数据作为备选
+                            travelPlan.value = useMockTravelPlan(speechText);
+                        }
+                    } catch (error) {
+                        console.error('生成旅行计划失败:', error);
+                        
+                        // 根据不同的错误类型给出不同的提示
+                        if (error.response) {
+                            // 服务器返回错误状态码
+                            if (error.response.status === 401) {
+                                ElMessage.error('登录已过期，请重新登录');
+                                localStorage.removeItem('satoken');
+                                setTimeout(() => {
+                                    window.location.href = '/index.html';
+                                }, 1500);
+                                return;
+                            } else if (error.response.status === 400) {
+                                ElMessage.error('请求参数错误，请重新尝试');
+                            } else if (error.response.status === 500) {
+                                ElMessage.error('服务器内部错误，正在使用备用方案');
+                            } else {
+                                ElMessage.error(`请求失败: ${error.response.status}`);
+                            }
+                        } else if (error.request) {
+                            // 请求已发出但没有收到响应
+                            ElMessage.error('网络连接失败，请检查网络并重试');
+                        } else {
+                            // 设置请求时发生错误
+                            ElMessage.error('请求设置错误');
+                        }
+                        
+                        // 使用模拟数据作为备选
+                        travelPlan.value = useMockTravelPlan(speechText);
+                    } finally {
+                        showLoading.value = false;
+                    }
+                };
+                
+                // 使用模拟旅行计划数据，根据输入文本生成更相关的模拟数据
+                const useMockTravelPlan = (speechText = '') => {
+                    // 基础模拟数据
+                    const basePlan = {
+                        budget: 3000,
+                        days: 3,
+                        destination: '西安',
+                        peopleCount: 2,
+                        planName: '历史文化之旅',
+                        preferenceDetail: '偏好历史文化景点，希望品尝当地美食'
+                    };
+                    
+                    // 根据语音文本中的关键词调整模拟数据
+                    const text = speechText.toLowerCase();
+                    
+                    // 根据目的地关键词调整
+                    if (text.includes('上海')) {
+                        basePlan.destination = '上海';
+                        basePlan.planName = '魔都风情之旅';
+                        basePlan.budget = 4500;
+                        basePlan.preferenceDetail = '偏好都市观光和购物体验';
+                    } else if (text.includes('北京')) {
+                        basePlan.destination = '北京';
+                        basePlan.planName = '首都文化之旅';
+                        basePlan.budget = 4000;
+                        basePlan.preferenceDetail = '偏好历史古迹和现代风貌';
+                    } else if (text.includes('成都')) {
+                        basePlan.destination = '成都';
+                        basePlan.planName = '休闲美食之旅';
+                        basePlan.budget = 2500;
+                        basePlan.preferenceDetail = '偏好美食体验和休闲生活';
+                    } else if (text.includes('三亚')) {
+                        basePlan.destination = '三亚';
+                        basePlan.planName = '阳光海滩之旅';
+                        basePlan.budget = 6000;
+                        basePlan.preferenceDetail = '偏好海滩度假和水上活动';
+                    } else if (text.includes('杭州')) {
+                        basePlan.destination = '杭州';
+                        basePlan.planName = '江南水乡之旅';
+                        basePlan.budget = 3500;
+                        basePlan.preferenceDetail = '偏好自然风光和人文景观';
+                    }
+                    
+                    // 提取天数信息
+                    const daysMatch = text.match(/(\d+)天/);
+                    if (daysMatch && daysMatch[1]) {
+                        basePlan.days = parseInt(daysMatch[1]);
+                    }
+                    
+                    // 提取人数信息
+                    const peopleMatch = text.match(/(\d+)个?人/);
+                    if (peopleMatch && peopleMatch[1]) {
+                        basePlan.peopleCount = parseInt(peopleMatch[1]);
+                    } else if (text.includes('一家') || text.includes('家人')) {
+                        basePlan.peopleCount = 3;
+                    } else if (text.includes('朋友') || text.includes('两个人') || text.includes('2个人')) {
+                        basePlan.peopleCount = 2;
+                    } else if (text.includes('自己') || text.includes('一个人')) {
+                        basePlan.peopleCount = 1;
+                    }
+                    
+                    // 提取预算信息
+                    const budgetMatch = text.match(/预算(\d+)元?/);
+                    if (budgetMatch && budgetMatch[1]) {
+                        basePlan.budget = parseInt(budgetMatch[1]);
+                    }
+                    
+                    // 更新travelPlan并返回模拟数据
+                    return basePlan;
+                };
+                
+                // 重置表单
+                const resetForm = () => {
+                    if (travelPlanForm.value) {
+                        travelPlanForm.value.resetFields();
+                    }
+                };
+                
+                // 从文字输入生成旅行计划
+                const generateFromTextInput = async () => {
+                    if (!textInput.value.trim()) {
+                        ElMessage.warning('请输入旅行需求内容');
+                        return;
+                    }
+                    
+                    if (processing.value) return;
+                    
+                    try {
+                        processing.value = true;
+                        showLoading.value = true;
+                        loadingText.value = '正在生成旅行计划...';
+                        
+                        // 使用文字输入调用生成函数
+                        await generateTravelPlan(textInput.value);
+                        
+                        // 保存文字输入作为识别结果，便于用户查看
+                        transcript.value = textInput.value;
+                    } catch (error) {
+                        console.error('处理文字输入失败:', error);
+                        ElMessage.error('处理文字输入失败，请重试');
+                    } finally {
+                        processing.value = false;
+                        showLoading.value = false;
+                    }
+                };
+                
+                // 保存旅行计划
+                const saveTravelPlan = async () => {
+                    if (!travelPlanForm.value) {
+                        ElMessage.error('表单未初始化，请刷新页面重试');
+                        return;
+                    }
+                    
+                    if (!travelPlan.value) {
+                        ElMessage.error('没有可保存的旅行计划数据');
+                        return;
+                    }
+                    
+                    try {
+                        // 验证表单
+                        await travelPlanForm.value.validate();
+                        saving.value = true;
+                        
+                        // 验证token
+                        const token = localStorage.getItem('satoken');
+                        if (!token) {
+                            ElMessage.error('请先登录');
+                            window.location.href = '/index.html';
+                            return;
+                        }
+                        
+                        console.log('准备保存旅行计划:', travelPlan.value);
+                        
+                        // 调用添加旅行需求接口，添加请求超时和重试
+                        const maxRetries = 2;
+                        let retries = 0;
+                        let response;
+                        
+                        while (retries <= maxRetries) {
+                            try {
+                                response = await axios.post('/travel-require', travelPlan.value, {
+                                    headers: {
+                                        'satoken': token,
+                                        'Content-Type': 'application/json'
+                                    },
+                                    timeout: 20000 // 20秒超时
+                                });
+                                break; // 成功则跳出重试循环
+                            } catch (retryError) {
+                                retries++;
+                                if (retries > maxRetries || retryError.response?.status === 401) {
+                                    throw retryError; // 超过重试次数或认证失败则抛出错误
+                                }
+                                console.warn(`保存失败，正在进行第${retries}次重试...`);
+                                await new Promise(resolve => setTimeout(resolve, 1000 * retries));
+                            }
+                        }
+                        
+                        // 处理响应
+                        if (!response || !response.data) {
+                            throw new Error('无效的响应数据');
+                        }
+                        
+                        console.log('保存旅行计划响应:', response.data);
+                        
+                        if (response.data.code === '200') {
+                            ElMessage.success('保存成功！正在返回主页...');
+                            
+                            // 为了提升用户体验，可以添加一个成功提示，并在短暂延迟后跳转
+                            setTimeout(() => {
+                                window.location.href = '/home.html';
+                            }, 1500);
+                        } else {
+                            const errorMessage = response.data.message || '保存失败';
+                            console.warn('保存失败:', errorMessage);
+                            ElMessage.error(`保存失败: ${errorMessage}`);
+                        }
+                    } catch (error) {
+                        console.error('保存旅行计划失败:', error);
+                        
+                        // 根据不同错误类型提供友好提示
+                        if (error.response) {
+                            if (error.response.status === 401) {
+                                ElMessage.error('登录已过期，请重新登录');
+                                localStorage.removeItem('satoken');
+                                setTimeout(() => {
+                                    window.location.href = '/index.html';
+                                }, 1500);
+                            } else if (error.response.status === 400) {
+                                ElMessage.error('请求参数错误，请检查输入的数据格式');
+                            } else if (error.response.status === 403) {
+                                ElMessage.error('没有权限执行此操作');
+                            } else if (error.response.status === 500) {
+                                ElMessage.error('服务器内部错误，请稍后再试');
+                            } else {
+                                ElMessage.error(`保存失败: HTTP ${error.response.status}`);
+                            }
+                        } else if (error.request) {
+                            ElMessage.error('网络连接失败，请检查网络状况');
+                        } else if (error.name === 'ValidateError') {
+                            // Element Plus 的表单验证错误
+                            ElMessage.error('请完善表单信息后再保存');
+                        } else {
+                            ElMessage.error('保存时发生未知错误，请重试');
+                        }
+                    } finally {
+                        saving.value = false;
+                    }
+                };
+                
+                // 返回主页
+                const goBack = () => {
+                    window.location.href = '/home.html';
+                };
+                
+                return {
+                    isRecording,
+                    processing,
+                    transcript,
+                    textInput,
+                    travelPlan,
+                    showLoading,
+                    loadingText,
+                    saving,
+                    formRules,
+                    travelPlanForm,
+                    toggleRecording,
+                    generateFromTextInput,
+                    resetForm,
+                    saveTravelPlan,
+                    goBack
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>

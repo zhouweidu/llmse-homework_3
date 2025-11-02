@@ -1,0 +1,730 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI旅行规划师 - 日程详情</title>
+    <!-- 引入Vue 3 -->
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <!-- 引入Element Plus -->
+    <script src="https://unpkg.com/element-plus@2/dist/index.full.js"></script>
+    <link href="https://unpkg.com/element-plus@2/dist/index.css" rel="stylesheet">
+    <!-- 引入Axios -->
+    <script src="https://unpkg.com/axios@1/dist/axios.min.js"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background-color: #f5f7fa;
+        }
+        .header {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            padding: 16px 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.1);
+        }
+        .header h1 {
+            margin: 0;
+            font-size: 24px;
+            font-weight: 600;
+        }
+        .content {
+            padding: 24px;
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .toolbar {
+            background: white;
+            padding: 16px 20px;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            margin-bottom: 24px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .el-button--primary {
+            background: #667eea;
+            border-color: #667eea;
+        }
+        .el-button--primary:hover, .el-button--primary:focus {
+            background: #5a6fe0;
+            border-color: #5a6fe0;
+        }
+        .card {
+            background: white;
+            border-radius: 8px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+            padding: 20px;
+        }
+        .empty-state {
+            text-align: center;
+            padding: 60px 20px;
+            color: #909399;
+        }
+        .empty-state i {
+            font-size: 60px;
+            margin-bottom: 16px;
+        }
+        .info-section {
+            background: #f0f2f5;
+            padding: 16px;
+            border-radius: 8px;
+            margin-bottom: 20px;
+        }
+        .info-item {
+            margin-bottom: 8px;
+        }
+        .info-label {
+            font-weight: 600;
+            color: #606266;
+            margin-right: 8px;
+        }
+        .day-section {
+            margin-top: 24px;
+            padding-top: 24px;
+            border-top: 1px solid #ebeef5;
+        }
+        .day-title {
+            font-size: 18px;
+            font-weight: 600;
+            color: #303133;
+            margin-bottom: 16px;
+        }
+        .item-card {
+            background: white;
+            border-radius: 8px;
+            padding: 16px;
+            margin-bottom: 12px;
+            border-left: 4px solid #67c23a;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.05);
+        }
+        .item-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 8px;
+        }
+        .item-name {
+            font-size: 16px;
+            font-weight: 600;
+            color: #303133;
+        }
+        .item-time {
+            color: #909399;
+            font-size: 14px;
+        }
+        .item-type {
+            display: inline-block;
+            padding: 2px 8px;
+            border-radius: 4px;
+            font-size: 12px;
+            margin-right: 8px;
+        }
+        .type-scenic {
+            background: #e6f7ff;
+            color: #1890ff;
+        }
+        .type-restaurant {
+            background: #fff1f0;
+            color: #f56c6c;
+        }
+        .type-transport {
+            background: #f0f9eb;
+            color: #67c23a;
+        }
+        .type-hotel {
+            background: #fdf6ec;
+            color: #e6a23c;
+        }
+        .item-detail {
+            margin-top: 8px;
+            color: #606266;
+        }
+        .item-location, .item-description, .item-cost {
+            margin-top: 4px;
+            font-size: 14px;
+        }
+        /* 地图相关样式 */
+        .map-section {
+            margin-bottom: 24px;
+        }
+        .card-header {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .map-content {
+            width: 100%;
+            height: 400px;
+            margin-top: 10px;
+        }
+        .error-alert {
+            margin-top: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="app">
+        <div class="header">
+            <h1>AI旅行规划师</h1>
+            <div>
+                <el-button type="default" @click="goBack">返回列表</el-button>
+                <el-button type="default" @click="handleLogout">退出登录</el-button>
+            </div>
+        </div>
+        
+        <div class="content">
+            <div class="toolbar">
+                <h2 style="margin: 0; font-size: 18px; color: #303133;">{{ travelPlanInfo.planName }} 日程详情</h2>
+            </div>
+            
+            <div class="card">
+                <!-- 旅行计划基本信息 -->
+                <div class="info-section" v-if="travelPlanInfo.planName">
+                    <div class="info-item">
+                        <span class="info-label">计划名称:</span>
+                        <span>{{ travelPlanInfo.planName }}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">目的地:</span>
+                        <span>{{ travelPlanInfo.destination }}</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">天数:</span>
+                        <span>{{ travelPlanInfo.days }} 天</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">人数:</span>
+                        <span>{{ travelPlanInfo.peopleCount }} 人</span>
+                    </div>
+                    <div class="info-item">
+                        <span class="info-label">预算:</span>
+                        <span>¥{{ travelPlanInfo.budget }}</span>
+                    </div>
+                    <div class="info-item" v-if="travelPlanInfo.preferenceDetail">
+                        <span class="info-label">偏好详情:</span>
+                        <span>{{ travelPlanInfo.preferenceDetail }}</span>
+                    </div>
+                </div>
+                
+                <!-- 高德地图组件 -->
+                <div v-if="travelPlanInfo.planName" class="map-section">
+                    <el-card shadow="always">
+                        <template #header>
+                            <div class="card-header">
+                                <span>旅行地图（点击标记点查看详细信息）</span>
+                                <span>{{ mapLoading ? '地图加载中...' : (mapLoaded ? '地图已加载' : '地图加载失败') }}</span>
+                            </div>
+                        </template>
+                        <!-- 地图渲染区域 -->
+                        <div id="mapContainer" class="map-content"></div>
+                        <!-- 错误提示 -->
+                        <el-alert 
+                            v-if="mapErrorMsg" 
+                            :message="mapErrorMsg" 
+                            type="error" 
+                            show-icon 
+                            class="error-alert"
+                        ></el-alert>
+                    </el-card>
+                </div>
+                
+                <!-- 加载状态 -->
+                <div v-if="loading" style="text-align: center; padding: 60px;">
+                    <el-loading-spinner type="el-icon-loading" style="font-size: 36px;"></el-loading-spinner>
+                    <p style="margin-top: 16px; color: #909399;">加载日程中...</p>
+                </div>
+                
+                <!-- 日程列表 -->
+                <div v-else-if="groupedSchedule.length > 0">
+                    <div v-for="(daySchedule, index) in groupedSchedule" :key="index" class="day-section">
+                        <div class="day-title">第 {{ index + 1 }} 天</div>
+                        <div 
+                            v-for="item in daySchedule" 
+                            :key="item.id"
+                            class="item-card"
+                            :class="getItemCardClass(item.itemType)"
+                        >
+                            <div class="item-header">
+                                <div>
+                                    <span :class="['item-type', getItemTypeClass(item.itemType)]">{{ getItemTypeText(item.itemType) }}</span>
+                                    <span class="item-name">{{ item.itemName }}</span>
+                                </div>
+                                <span class="item-time">{{ item.startTime }} - {{ item.endTime }}</span>
+                            </div>
+                            <div class="item-detail">
+                                <div class="item-location"><strong>地点:</strong> {{ item.location }}</div>
+                                <div class="item-description"><strong>描述:</strong> {{ item.description }}</div>
+                                <div class="item-cost"><strong>费用:</strong> ¥{{ item.cost }}</div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+                
+                <!-- 空状态 -->
+                <div v-else class="empty-state">
+                    <i class="el-icon-time"></i>
+                    <p>暂无日程安排</p>
+                </div>
+            </div>
+        </div>
+    </div>
+    
+    <script>
+        // 全局变量保存密钥
+        window.appSecrets = {
+            gdJsKey: '',
+            gdJsSecret: '',
+            gdWebKey: ''
+        };
+        
+        const { createApp, ref, reactive, onMounted, computed } = Vue;
+        const { ElMessage } = ElementPlus;
+        
+        createApp({
+            setup() {
+                const travelId = ref(null);
+                const loading = ref(false);
+                const scheduleList = ref([]);
+                // 地图相关状态
+                const mapLoading = ref(false);
+                const mapLoaded = ref(false);
+                const mapErrorMsg = ref('');
+                const mapInstance = ref(null);
+                const AMap = ref(null);
+                const travelPlanInfo = reactive({
+                    planName: '',
+                    destination: '',
+                    days: 0,
+                    peopleCount: 0,
+                    budget: 0,
+                    preferenceDetail: ''
+                });
+                
+                // 按天分组的日程数据
+                const groupedSchedule = computed(() => {
+                    const grouped = {};
+                    scheduleList.value.forEach(item => {
+                        // 提取日期部分
+                        const date = item.startTime.split(' ')[0];
+                        if (!grouped[date]) {
+                            grouped[date] = [];
+                        }
+                        grouped[date].push(item);
+                    });
+                    
+                    // 按日期排序并返回数组
+                    return Object.keys(grouped)
+                        .sort()
+                        .map(date => grouped[date]);
+                });
+                
+                // 初始化页面时获取数据
+                onMounted(async () => {
+                    checkLogin();
+                    getTravelIdFromUrl();
+                    // 从localStorage获取travelPlanInfo数据
+                    const savedTravelPlanInfo = localStorage.getItem('travelPlanInfo');
+                    if (savedTravelPlanInfo) {
+                        try {
+                            const parsedInfo = JSON.parse(savedTravelPlanInfo);
+                            // 更新travelPlanInfo对象
+                            Object.assign(travelPlanInfo, parsedInfo);
+                            // 清除localStorage中的数据，避免数据残留
+                            console.log(parsedInfo)
+                            console.log("旅行计划信息:", travelPlanInfo);
+                            localStorage.removeItem('travelPlanInfo');
+                        } catch (error) {
+                            console.error('解析旅行计划信息失败:', error);
+                        }
+                    }
+                    // 先获取密钥
+                    await fetchSecrets();
+                    if (travelId.value) {
+                        fetchScheduleList();
+                    }
+                });
+                
+                // 从URL获取travelId
+                const getTravelIdFromUrl = () => {
+                    const urlParams = new URLSearchParams(window.location.search);
+                    const id = urlParams.get('travelId');
+                    if (id) {
+                        travelId.value = parseInt(id);
+                    } else {
+                        ElMessage.error('未找到旅行计划ID');
+                    }
+                };
+                
+                // 检查登录状态
+                const checkLogin = () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token) {
+                        ElMessage.error('请先登录');
+                        window.location.href = '/index.html';
+                    }
+                };
+                
+                // 获取旅行计划基本信息（备用方法，如果localStorage中没有数据时可以调用）
+                const fetchTravelPlanInfo = async () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token || !travelId.value) return;
+                    
+                    try {
+                        // 这里可以调用额外的接口获取旅行计划信息
+                        // 由于现在主要通过localStorage传递数据，此方法作为备用
+                        console.log('尝试从服务器获取旅行计划信息...');
+                    } catch (error) {
+                        console.error('获取旅行计划信息失败:', error);
+                    }
+                };
+                
+                // 获取密钥接口
+                const fetchSecrets = async () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token) return;
+                    
+                    try {
+                        const response = await axios.get('/secret', {
+                            headers: {
+                                'Content-Type': 'application/json',
+                                'satoken': token
+                            }
+                        });
+                        
+                        if (response.data.code === '200' && response.data.result) {
+                            window.appSecrets = {
+                                gdJsKey: response.data.result.gdJsKey || '',
+                                gdJsSecret: response.data.result.gdJsSecret || '',
+                                gdWebKey: response.data.result.gdWebKey || ''
+                            };
+                        }
+                    } catch (error) {
+                        console.error('获取密钥失败:', error);
+                    }
+                };
+                
+                // 清除已加载的高德脚本
+                const cleanAmapScripts = () => {
+                    document.querySelectorAll('script[data-amap]').forEach(script => {
+                        script.remove();
+                    });
+                };
+                
+                // 动态加载高德地图API
+                const loadAmapApi = async () => {
+                    return new Promise((resolve, reject) => {
+                        // 配置安全密钥
+                        const securityScript = document.createElement('script');
+                        securityScript.type = 'text/javascript';
+                        securityScript.setAttribute('data-amap', 'security');
+                        securityScript.textContent = `
+                            window._AMapSecurityConfig = {
+                                securityJsCode: "${window.appSecrets.gdJsSecret}"
+                            };
+                        `;
+                        document.head.appendChild(securityScript);
+                        // 2. 加载loader.js
+                        const loaderScript = document.createElement('script');
+                        loaderScript.src = 'https://webapi.amap.com/loader.js';
+                        loaderScript.setAttribute('data-amap', 'loader');
+                        loaderScript.onload = () => {
+                            // 3. 初始化API
+                            window.AMapLoader.load({
+                                key: window.appSecrets.gdJsKey,
+                                version: "2.0",
+                                plugins: ['AMap.Marker']  // 可添加需要的插件，如['AMap.Marker']
+                            }).then(AMap => {
+                                resolve(AMap);
+                            }).catch(err => {
+                                reject(new Error(`API初始化失败: ${err.message}`));
+                            });
+                        };
+                        loaderScript.onerror = () => {
+                        reject(new Error('loader.js加载失败'));
+                        };
+                        document.head.appendChild(loaderScript);
+                    });
+                };
+                
+                // 初始化地图
+                const initMap = async () => {
+                    mapLoading.value = true;
+                    mapErrorMsg.value = '';
+                    
+                    try {
+                        // 确保密钥已获取
+                        if (!window.appSecrets.gdJsSecret || !window.appSecrets.gdWebKey) {
+                            throw new Error('未获取到地图密钥');
+                        }
+                        
+                        // 清除已加载的脚本
+                        cleanAmapScripts();
+                        
+                        // 加载并初始化地图
+                        const AMapInstance = await loadAmapApi();
+                        AMap.value = AMapInstance;
+                        
+                        // 创建地图实例
+                        mapInstance.value = new AMapInstance.Map('mapContainer', {
+                            zoom: 12,
+                            center: [116.397428, 39.90923], // 北京中心点默认值
+                            resizeEnable: true
+                        });
+                        
+                        mapLoaded.value = true;
+                        
+                        // 地图加载完成后添加标记
+                        addMarkersToMap(scheduleList.value);
+                    } catch (error) {
+                        mapErrorMsg.value = error.message;
+                        console.error('地图初始化失败:', error);
+                    } finally {
+                        mapLoading.value = false;
+                    }
+                };
+                
+                // 调用高德地图地理编码API获取经纬度
+                const getGeocode = async (address) => {
+                    if (!address || typeof address !== 'string') {
+                        return null;
+                    }
+                    
+                    try {
+                        // 使用从接口获取的高德地图API Key
+                        const key = window.appSecrets.gdWebKey;
+                        const url = `https://restapi.amap.com/v3/geocode/geo`;
+                        
+                        const response = await axios.get(url, {
+                            params: {
+                                key: key,
+                                address: address
+                            },
+                            // 避免跨域问题，使用JSONP或后端代理
+                            responseType: 'json'
+                        });
+                        
+                        if (response.data && response.data.status === '1' && response.data.geocodes && response.data.geocodes.length > 0) {
+                            const location = response.data.geocodes[0].location;
+                            if (location) {
+                                const [longitude, latitude] = location.split(',');
+                                return {
+                                    longitude: parseFloat(longitude),
+                                    latitude: parseFloat(latitude)
+                                };
+                            }
+                        }
+                    } catch (error) {
+                        console.error(`获取地址"${address}"的地理编码失败:`, error);
+                    }
+                    return null;
+                };
+                
+                // 批量获取所有行程目的地的经纬度
+                const fetchAllGeocodes = async (scheduleItems) => {
+                    const uniqueLocations = new Map();
+                    const locationPromises = [];
+                    
+                    // 收集所有唯一的地点
+                    scheduleItems.forEach(item => {
+                        if (item.location && !uniqueLocations.has(item.location)) {
+                            uniqueLocations.set(item.location, item);
+                            locationPromises.push(
+                                getGeocode(item.location).then(coords => ({
+                                    location: item.location,
+                                    coords: coords
+                                }))
+                            );
+                        }
+                    });
+                    
+                    // 并行获取所有地点的经纬度
+                    const results = await Promise.all(locationPromises);
+                    
+                    // 将经纬度保存到对应行程中
+                    results.forEach(result => {
+                        if (result.coords) {
+                            const item = uniqueLocations.get(result.location);
+                            if (item) {
+                                item.longitude = result.coords.longitude;
+                                item.latitude = result.coords.latitude;
+                            }
+                        }
+                    });
+                };
+                
+                // 为行程点添加地图标记
+                const addMarkersToMap = (scheduleItems) => {
+                    if (!mapInstance.value || !AMap.value || !scheduleItems.length) return;
+                    
+                    const markerList = [];
+                    const bounds = new AMap.value.Bounds();
+                    
+                    // 为每个有经纬度的行程点添加标记
+                    scheduleItems.forEach(item => {
+                        if (item.longitude && item.latitude) {
+                            const position = [item.longitude, item.latitude];
+                            
+                            // 创建标记
+                            const marker = new AMap.value.Marker({
+                                position: position,
+                                title: item.itemName,
+                                // 根据行程类型设置不同的图标
+                                icon: new AMap.value.Icon({
+                                    size: new AMap.value.Size(31, 39),
+                                    imageSize: new AMap.value.Size(31, 39)
+                                })
+                            });
+                            
+                            // 创建信息窗口内容
+                            const infoWindowContent = `
+                                <div style="padding: 10px;">
+                                    <h4 style="margin: 0 0 8px 0;">${item.itemName}</h4>
+                                    <p style="margin: 0 0 4px 0;"><strong>类型：</strong>${getItemTypeText(item.itemType)}</p>
+                                    <p style="margin: 0 0 4px 0;"><strong>时间：</strong>${item.startTime} - ${item.endTime}</p>
+                                    <p style="margin: 0 0 4px 0;"><strong>地点：</strong>${item.location}</p>
+                                    <p style="margin: 0 0 4px 0;"><strong>费用：</strong>¥${item.cost}</p>
+                                    <p style="margin: 0;"><strong>描述：</strong>${item.description}</p>
+                                </div>
+                            `;
+                            
+                            // 创建信息窗口
+                            const infoWindow = new AMap.value.InfoWindow({
+                                content: infoWindowContent,
+                                offset: new AMap.value.Pixel(0, -30)
+                            });
+                            
+                            // 绑定点击事件，点击标记显示信息窗口
+                            marker.on('click', () => {
+                                infoWindow.open(mapInstance.value, marker.getPosition());
+                            });
+                            
+                            // 添加标记到地图
+                            marker.setMap(mapInstance.value);
+                            markerList.push(marker);
+                            
+                            // 扩展地图边界
+                            bounds.extend(position);
+                        }
+                    });
+                    
+                    // 如果有标记，自动调整地图视野显示所有标记
+                    if (markerList.length > 0) {
+                        mapInstance.value.setCenter(markerList[0].getPosition());
+                        mapInstance.value.setZoom(14);
+                    }
+                };
+                
+                // 获取日程列表
+                const fetchScheduleList = async () => {
+                    const token = localStorage.getItem('satoken');
+                    if (!token || !travelId.value) return;
+                    
+                    loading.value = true;
+                    try {
+                        const response = await axios.get('/schedule', {
+                            headers: {
+                                'satoken': token
+                            },
+                            params: {
+                                travelId: travelId.value
+                            }
+                        });
+                        
+                        if (response.data.code === '200') {
+                            scheduleList.value = response.data.result || [];
+                            // 按开始时间排序
+                            scheduleList.value.sort((a, b) => {
+                                return new Date(a.startTime.replace(/\s/g, 'T')) - new Date(b.startTime.replace(/\s/g, 'T'));
+                            });
+                            
+                            // 获取所有目的地的经纬度坐标
+                            await fetchAllGeocodes(scheduleList.value);
+                            console.log('行程数据（包含经纬度）:', scheduleList.value);
+                            
+                            // 初始化地图
+                            initMap();
+                        } else {
+                            ElMessage.error(response.data.message || '获取日程失败');
+                        }
+                    } catch (error) {
+                        console.error('获取日程失败:', error);
+                        if (error.response?.status === 401) {
+                            ElMessage.error('登录已过期，请重新登录');
+                            localStorage.removeItem('satoken');
+                            window.location.href = '/index.html';
+                        } else {
+                            ElMessage.error('网络错误，请稍后重试');
+                        }
+                    } finally {
+                        loading.value = false;
+                    }
+                };
+                
+                // 获取项目类型对应的类名
+                const getItemTypeClass = (type) => {
+                    const typeMap = {
+                        '景点': 'type-scenic',
+                        '餐厅': 'type-restaurant',
+                        '交通': 'type-transport',
+                        '住宿': 'type-hotel'
+                    };
+                    return typeMap[type] || '';
+                };
+                
+                // 获取项目卡片对应的类名
+                const getItemCardClass = (type) => {
+                    const typeMap = {
+                        '景点': 'card-scenic',
+                        '餐厅': 'card-restaurant',
+                        '交通': 'card-transport',
+                        '住宿': 'card-hotel'
+                    };
+                    return typeMap[type] || '';
+                };
+                
+                // 获取项目类型的显示文本
+                const getItemTypeText = (type) => {
+                    return type || '其他';
+                };
+                
+                // 返回上一页
+                const goBack = () => {
+                    window.location.href = '/home.html';
+                };
+                
+                // 退出登录
+                const handleLogout = () => {
+                    localStorage.removeItem('satoken');
+                    ElMessage.success('退出成功');
+                    window.location.href = '/index.html';
+                };
+                
+                return {
+                    travelId,
+                    loading,
+                    scheduleList,
+                    groupedSchedule,
+                    travelPlanInfo,
+                    fetchScheduleList,
+                    getItemTypeClass,
+                    getItemCardClass,
+                    getItemTypeText,
+                    addMarkersToMap,
+                    goBack,
+                    handleLogout,
+                    // 地图相关
+                    mapLoading,
+                    mapLoaded,
+                    mapErrorMsg
+                };
+            }
+        }).use(ElementPlus).mount('#app');
+    </script>
+</body>
+</html>
